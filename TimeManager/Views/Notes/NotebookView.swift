@@ -1,6 +1,7 @@
 import AppKit
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct NotebookView: View {
     @Environment(\.modelContext) private var context
@@ -69,6 +70,13 @@ struct NotebookView: View {
                                 }.disabled(tab.isArchived)
                                 Button(note.isPinned ? "Unpin" : "Pin") { perform { try NoteBook.pin(note, in: context) } }
                                     .disabled(tab.isArchived)
+                                Button("Duplicate Note") {
+                                    perform {
+                                        try model.notebooks.flush(note.id)
+                                        selectedID = try NoteBook.duplicate(note, in: context).id
+                                        query = ""
+                                    }
+                                }.disabled(tab.isArchived)
                                 Button("Copy as Text") {
                                     let draft = model.notebooks.document(for: note)
                                     NSPasteboard.general.clearContents()
@@ -215,7 +223,20 @@ struct ProjectNoteEditor: View {
                 Menu {
                     Button(note.isPinned ? "Unpin" : "Pin") { perform { try NoteBook.pin(note, in: context) } }
                         .disabled(readOnly)
+                    Button("Duplicate Note") {
+                        perform {
+                            try model.notebooks.flush(note.id)
+                            let copy = try NoteBook.duplicate(note, in: context)
+                            openWindow(value: copy.id)
+                        }
+                    }.disabled(readOnly)
                     Button("Copy as Text") { copy(document) }
+                    Menu("Export…") {
+                        Button("Rich Text (.rtf)…") { export(document, richText: true) }
+                        Button("Plain Text (.txt)…") { export(document, richText: false) }
+                    }
+                    Button("Find in Note…", action: formatting.find)
+                        .keyboardShortcut("f", modifiers: [.command, .shift])
                     if isSeparateWindow { Toggle("Keep on Top", isOn: $keepOnTop) }
                     Divider()
                     Button("Delete Note…", role: .destructive) { confirmingDelete = true }.disabled(readOnly)
@@ -235,6 +256,8 @@ struct ProjectNoteEditor: View {
             HStack(spacing: 8) {
                 Button(action: formatting.bold) { Image(systemName: "bold") }.keyboardShortcut("b").help("Bold (⌘B)")
                 Button(action: formatting.italic) { Image(systemName: "italic") }.keyboardShortcut("i").help("Italic (⌘I)")
+                Button(action: formatting.underline) { Image(systemName: "underline") }
+                    .keyboardShortcut("u").help("Underline (⌘U)").accessibilityLabel("Underline")
                 ColorPicker("Text colour", selection: Binding(
                     get: { Color(nsColor: formatting.selectedColor) },
                     set: { formatting.textColor(NSColor($0)) }
@@ -251,23 +274,33 @@ struct ProjectNoteEditor: View {
                         Menu("Style") {
                             Button("Heading") { formatting.heading(true) }
                             Button("Body") { formatting.heading(false) }
+                            Button("Strikethrough", action: formatting.strikethrough)
+                            Button("Remove Link", action: formatting.removeLink)
                             Divider()
                             Button("Automatic Text Colour") { formatting.textColor(nil) }
                         }
                         Menu {
                             Button("Bulleted List") { formatting.list(numbered: false) }
                             Button("Numbered List") { formatting.list(numbered: true) }
+                            Divider()
+                            Button("Remove List", action: formatting.removeList)
                         } label: { Image(systemName: "list.bullet") }
-                        Button(action: formatting.checklist) { Image(systemName: "checklist") }.help("Add or toggle checklist item")
+                        Button(action: formatting.checklist) { Image(systemName: "checklist") }.help("Add or toggle checklist items (⇧⌘L). Click a checkbox to tick it.")
+                            .keyboardShortcut("l", modifiers: [.command, .shift])
+                            .accessibilityLabel("Checklist").accessibilityIdentifier("notes.checklist")
                     }.fixedSize()
                     Menu("Format") {
                         Button("Heading") { formatting.heading(true) }
                         Button("Body") { formatting.heading(false) }
+                        Button("Strikethrough", action: formatting.strikethrough)
+                        Button("Remove Link", action: formatting.removeLink)
                         Button("Automatic Text Colour") { formatting.textColor(nil) }
                         Divider()
                         Button("Bulleted List") { formatting.list(numbered: false) }
                         Button("Numbered List") { formatting.list(numbered: true) }
                         Button("Checklist") { formatting.checklist() }
+                            .keyboardShortcut("l", modifiers: [.command, .shift])
+                        Button("Remove List", action: formatting.removeList)
                     }.fixedSize()
                 }
                 Button { addingLink = true } label: { Image(systemName: "link") }.keyboardShortcut("k").help("Add Link (⌘K)")
@@ -288,6 +321,16 @@ struct ProjectNoteEditor: View {
             }
             RichNoteEditor(document: document, editing: model.notebooks,
                            formatting: formatting, isEditable: !readOnly)
+            Divider()
+            HStack {
+                Text("\(document.plainText.split(whereSeparator: { $0.isWhitespace }).filter { $0 != "☐" && $0 != "☑" }.count) words")
+                Spacer()
+                Button("Find in Note", action: formatting.find)
+                    .buttonStyle(.borderless)
+                    .help("Find and replace text in this note (⇧⌘F)")
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .padding(.horizontal, 24).padding(.vertical, 7)
         }
         .background(Theme.canvas)
         .background {
@@ -340,6 +383,26 @@ struct ProjectNoteEditor: View {
     private var validLink: Bool {
         guard let url = URL(string: link), let scheme = url.scheme?.lowercased() else { return false }
         return ["http", "https", "mailto"].contains(scheme) && link.count > scheme.count + 3
+    }
+
+    private func export(_ document: NoteDocument, richText: Bool) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [richText ? .rtf : .plainText]
+        let title = document.title.isEmpty ? "Untitled note" : document.title
+        panel.nameFieldStringValue = title.replacingOccurrences(of: "/", with: "-") + (richText ? ".rtf" : ".txt")
+        panel.canCreateDirectories = true
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            perform {
+                let data: Data
+                if richText {
+                    let content = NSMutableAttributedString(string: title + "\n\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 24)])
+                    content.append(NoteBook.attributedText(document.richText))
+                    data = try NoteBook.encode(content)
+                } else { data = Data((title + "\n\n" + document.plainText).utf8) }
+                try data.write(to: url, options: .atomic)
+            }
+        }
     }
 
     private func copy(_ document: NoteDocument) {

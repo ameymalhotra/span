@@ -45,6 +45,18 @@ enum NoteBook {
         try persist(in: context)
     }
 
+    static func duplicate(_ note: ProjectNote, in context: ModelContext) throws -> ProjectNote {
+        try requireWritable(note.tab, in: context)
+        guard let tab = note.tab else { throw WriteError.unavailable }
+        let copy = ProjectNote(tab: tab, title: note.displayTitle + " copy")
+        copy.richText = note.richText
+        copy.plainText = note.plainText
+        context.insert(copy)
+        tab.notes.append(copy)
+        try persist(in: context)
+        return copy
+    }
+
     static func pin(_ note: ProjectNote, in context: ModelContext) throws {
         try requireWritable(note.tab, in: context)
         note.isPinned.toggle()

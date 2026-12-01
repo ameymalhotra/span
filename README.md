@@ -106,7 +106,15 @@ when a session ends. The menu bar writes one with no timer at all.
 Each tab also has a **Notes** view for longer-lived ideas and reference material:
 formatted text, text colours, headings, lists, checklists, links, search, and pinned notes.
 Open a note in its own window while you work, or link it to a Log entry.
-Changes save automatically; notebooks stay local with the rest of your data.
+Click a checklist box to tick or untick it. Return continues the checklist;
+Return on an empty item ends it. Select several paragraphs and use ⇧⌘L to
+turn them into checklist items. Checklist changes support Undo and Redo.
+
+Use the Style menu for strikethrough and removing links, and the list menu to
+remove a list. Underline uses ⌘U. Find in Note (⇧⌘F) opens the native find bar;
+⌘F searches the project's notes. The note actions menu includes duplication
+and export to rich text (.rtf) or plain text (.txt). A word count appears below
+the editor. Changes save automatically; notebooks stay local with the rest of your data.
 
 </td>
 </tr>
@@ -242,7 +250,7 @@ compile-only check.
 </details>
 
 <details>
-<summary><b>Tests — 284, about a second</b></summary>
+<summary><b>Tests — 455 unit tests</b></summary>
 
 <br>
 

@@ -12,7 +12,7 @@ final class NoteFormatting {
     /// A selection changes in place, preserving its other formatting. With
     /// just a caret, the colour belongs to whatever is typed next.
     func textColor(_ color: NSColor?) {
-        guard let view = textView else { return }
+        guard let view = textView, view.isEditable else { return }
         view.window?.makeFirstResponder(view)
         let ink = color?.usingColorSpace(.sRGB) ?? color ?? .textColor
         selectedColor = ink
@@ -38,7 +38,7 @@ final class NoteFormatting {
     func italic() { toggle(.italicFontMask) }
 
     private func toggle(_ trait: NSFontTraitMask) {
-        guard let view = textView else { return }
+        guard let view = textView, view.isEditable else { return }
         view.window?.makeFirstResponder(view)
         let range = view.selectedRange()
         let manager = NSFontManager.shared
@@ -58,7 +58,7 @@ final class NoteFormatting {
     }
 
     func heading(_ heading: Bool) {
-        guard let view = textView else { return }
+        guard let view = textView, view.isEditable else { return }
         view.window?.makeFirstResponder(view)
         let selection = view.selectedRange()
         let range = (view.string as NSString).paragraphRange(for: selection)
@@ -73,7 +73,7 @@ final class NoteFormatting {
     }
 
     func list(numbered: Bool) {
-        guard let view = textView else { return }
+        guard let view = textView, view.isEditable else { return }
         view.window?.makeFirstResponder(view)
         let range = (view.string as NSString).paragraphRange(for: view.selectedRange())
         let style = NSMutableParagraphStyle()
@@ -89,24 +89,106 @@ final class NoteFormatting {
     }
 
     func checklist() {
-        guard let view = textView else { return }
+        guard let view = textView, view.isEditable, let storage = view.textStorage else { return }
         view.window?.makeFirstResponder(view)
-        let range = (view.string as NSString).paragraphRange(for: view.selectedRange())
-        guard let storage = view.textStorage else { return }
+        let selection = view.selectedRange()
+        let range = (view.string as NSString).paragraphRange(for: selection)
         let text = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
-        if text.string.hasPrefix("☐ ") { text.replaceCharacters(in: NSRange(location: 0, length: 1), with: "☑") }
-        else if text.string.hasPrefix("☑ ") { text.replaceCharacters(in: NSRange(location: 0, length: 1), with: "☐") }
-        else {
-            text.insert(NSAttributedString(string: "☐ ", attributes: view.typingAttributes), at: 0)
+        let source = text.string as NSString
+        var paragraphs: [NSRange] = []
+        var offset = 0
+        while offset < source.length {
+            let paragraph = source.paragraphRange(for: NSRange(location: offset, length: 0))
+            paragraphs.append(paragraph)
+            offset = NSMaxRange(paragraph)
         }
-        let style = NSMutableParagraphStyle()
-        text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
-        let insertion = NSRange(location: range.location + text.length, length: 0)
-        Self.replace(in: view, range: range, with: text, selection: insertion)
+        if paragraphs.isEmpty { paragraphs = [NSRange(location: 0, length: 0)] }
+        var added = 0
+        for paragraph in paragraphs.reversed() {
+            let line = source.substring(with: paragraph)
+            if line.hasPrefix("☐ ") || line.hasPrefix("☑ ") {
+                text.replaceCharacters(in: NSRange(location: paragraph.location, length: 1),
+                                       with: line.hasPrefix("☐ ") ? "☑" : "☐")
+            } else {
+                var attributes = paragraph.length > 0 ? text.attributes(at: paragraph.location, effectiveRange: nil) : view.typingAttributes
+                attributes.removeValue(forKey: .link)
+                text.insert(NSAttributedString(string: "☐ ", attributes: attributes), at: paragraph.location)
+                added += 2
+            }
+        }
+        text.addAttribute(.paragraphStyle, value: NSParagraphStyle.default, range: NSRange(location: 0, length: text.length))
+        let after = selection.length == 0
+            ? NSRange(location: selection.location + added, length: 0)
+            : NSRange(location: range.location, length: text.length)
+        Self.replace(in: view, range: range, with: text, selection: after)
+    }
+
+    /// Toggle only the marker, keeping links, colours, selection and undo intact.
+    static func toggleChecklist(in view: NSTextView, at index: Int) {
+        guard view.isEditable, let storage = view.textStorage, index < storage.length else { return }
+        let range = (view.string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
+        let line = (view.string as NSString).substring(with: range)
+        guard line.hasPrefix("☐ ") || line.hasPrefix("☑ ") else { return }
+        let marker = NSRange(location: range.location, length: 1)
+        let text = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: marker))
+        text.replaceCharacters(in: NSRange(location: 0, length: 1), with: line.hasPrefix("☐ ") ? "☑" : "☐")
+        replace(in: view, range: marker, with: text, selection: view.selectedRange())
+    }
+
+    func underline() { toggleAttribute(.underlineStyle) }
+    func strikethrough() { toggleAttribute(.strikethroughStyle) }
+
+    private func toggleAttribute(_ key: NSAttributedString.Key) {
+        guard let view = textView, view.isEditable else { return }
+        view.window?.makeFirstResponder(view)
+        let range = view.selectedRange()
+        let current = range.length > 0 ? view.textStorage?.attribute(key, at: range.location, effectiveRange: nil) : view.typingAttributes[key]
+        let value = (current as? Int ?? 0) == 0 ? NSUnderlineStyle.single.rawValue : 0
+        if range.length == 0 { view.typingAttributes[key] = value }
+        else if let storage = view.textStorage {
+            let text = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
+            text.addAttribute(key, value: value, range: NSRange(location: 0, length: text.length))
+            Self.replace(in: view, range: range, with: text, selection: range)
+        }
+    }
+
+    func removeList() {
+        guard let view = textView, view.isEditable, let storage = view.textStorage else { return }
+        view.window?.makeFirstResponder(view)
+        let selection = view.selectedRange()
+        let range = (view.string as NSString).paragraphRange(for: selection)
+        let text = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
+        let source = text.string as NSString
+        var offset = 0
+        var markers: [NSRange] = []
+        while offset < source.length {
+            let paragraph = source.paragraphRange(for: NSRange(location: offset, length: 0))
+            let line = source.substring(with: paragraph)
+            if line.hasPrefix("☐ ") || line.hasPrefix("☑ ") { markers.append(NSRange(location: offset, length: 2)) }
+            offset = NSMaxRange(paragraph)
+        }
+        for marker in markers.reversed() { text.deleteCharacters(in: marker) }
+        text.addAttribute(.paragraphStyle, value: NSParagraphStyle.default, range: NSRange(location: 0, length: text.length))
+        Self.replace(in: view, range: range, with: text, selection: selection.length == 0
+            ? NSRange(location: max(range.location, selection.location - markers.count * 2), length: 0)
+            : NSRange(location: range.location, length: text.length))
+        view.typingAttributes[.paragraphStyle] = NSParagraphStyle.default
+    }
+
+    func removeLink() {
+        guard let view = textView, view.isEditable, let storage = view.textStorage else { return }
+        var range = view.selectedRange()
+        if range.length == 0, storage.length > 0 {
+            guard storage.attribute(.link, at: min(range.location, storage.length - 1), effectiveRange: &range) != nil else { return }
+        }
+        let text = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
+        text.removeAttribute(.link, range: NSRange(location: 0, length: text.length))
+        Self.replace(in: view, range: range, with: text, selection: view.selectedRange())
+        view.typingAttributes.removeValue(forKey: .link)
     }
 
     func link(_ url: URL) {
-        guard let view = textView else { return }
+        guard let view = textView, view.isEditable else { return }
         view.window?.makeFirstResponder(view)
         let range = view.selectedRange()
         if range.length == 0 {
@@ -123,7 +205,7 @@ final class NoteFormatting {
     /// insertText adapts replacement fonts to the current typing size. Direct
     /// storage edits preserve heading sizes; explicitly register their inverse
     /// so the standard Edit → Undo command still works.
-    private static func replace(in view: NSTextView, range: NSRange,
+    fileprivate static func replace(in view: NSTextView, range: NSRange,
                                 with text: NSAttributedString, selection: NSRange) {
         guard let storage = view.textStorage,
               view.shouldChangeText(in: range, replacementString: text.string) else { return }
@@ -141,14 +223,56 @@ final class NoteFormatting {
     }
 }
 
-private final class NotebookTextView: NSTextView {
-    override func insertNewline(_ sender: Any?) {
-        let paragraph = (string as NSString).paragraphRange(for: selectedRange())
-        let text = (string as NSString).substring(with: paragraph)
-        super.insertNewline(sender)
-        if text.hasPrefix("☐ ") || text.hasPrefix("☑ ") {
-            insertText("☐ ", replacementRange: selectedRange())
+final class NotebookTextView: NSTextView {
+    /// Use actual glyph bounds so clicking text or blank space never ticks an item.
+    func checklistMarker(at point: NSPoint) -> Int? {
+        guard let layoutManager, let textContainer, !string.isEmpty else { return nil }
+        let origin = textContainerOrigin
+        let local = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        let glyph = layoutManager.glyphIndex(for: local, in: textContainer)
+        guard glyph < layoutManager.numberOfGlyphs else { return nil }
+        let index = layoutManager.characterIndexForGlyph(at: glyph)
+        let paragraph = (string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
+        let line = (string as NSString).substring(with: paragraph)
+        guard line.hasPrefix("☐ ") || line.hasPrefix("☑ ") else { return nil }
+        let marker = layoutManager.glyphRange(forCharacterRange: NSRange(location: paragraph.location, length: 1), actualCharacterRange: nil)
+        let rect = layoutManager.boundingRect(forGlyphRange: marker, in: textContainer)
+        return rect.contains(local) ? paragraph.location : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if isEditable, event.clickCount == 1,
+           let marker = checklistMarker(at: convert(event.locationInWindow, from: nil)) {
+            window?.makeFirstResponder(self)
+            breakUndoCoalescing()
+            NoteFormatting.toggleChecklist(in: self, at: marker)
+            return
         }
+        super.mouseDown(with: event)
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        guard isEditable else { return }
+        let selection = selectedRange()
+        let paragraph = (string as NSString).paragraphRange(for: selection)
+        let text = (string as NSString).substring(with: paragraph)
+        guard text.hasPrefix("☐ ") || text.hasPrefix("☑ ") else {
+            super.insertNewline(sender)
+            return
+        }
+        // Return on an empty item ends the list; splitting an item starts unchecked.
+        if selection.length == 0, text.dropFirst(2).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            NoteFormatting.replace(in: self, range: NSRange(location: paragraph.location, length: 2),
+                with: NSAttributedString(string: ""), selection: NSRange(location: paragraph.location, length: 0))
+            typingAttributes[.paragraphStyle] = NSParagraphStyle.default
+        } else if selection.location >= paragraph.location + 2 {
+            var attributes = typingAttributes
+            attributes.removeValue(forKey: .link)
+            let insertion = NSAttributedString(string: "\n☐ ", attributes: attributes)
+            NoteFormatting.replace(in: self, range: selection, with: insertion,
+                selection: NSRange(location: selection.location + insertion.length, length: 0))
+            typingAttributes = attributes
+        } else { super.insertNewline(sender) }
     }
 }
 
@@ -168,6 +292,7 @@ struct RichNoteEditor: NSViewRepresentable {
         view.minSize = .zero
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.usesFindBar = true
+        view.isEditable = isEditable
         view.isRichText = true
         view.usesAdaptiveColorMappingForDarkAppearance = true
         view.importsGraphics = false

@@ -94,6 +94,27 @@ final class NotebookUITests: XCTestCase {
     }
 
 
+    func testChecklistContinuesExitsAndPersists() {
+        makeNotebook()
+        createNote(title: "Checklist", text: "Read paper")
+        let editor = span.app.textViews["notes.body"]
+        editor.click()
+        span.app.typeKey("a", modifierFlags: .command)
+        span.app.typeKey("l", modifierFlags: [.command, .shift])
+        XCTAssertEqual(editor.value as? String, "☐ Read paper")
+        span.app.typeKey(.rightArrow, modifierFlags: [])
+        span.app.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(editor.value as? String, "☐ Read paper\n☐ ")
+        span.app.typeKey(.return, modifierFlags: [])
+        editor.typeText("Summary")
+        XCTAssertEqual(editor.value as? String, "☐ Read paper\nSummary")
+        span.app.typeKey("s", modifierFlags: .command)
+        span.relaunch()
+        span.select("log")
+        span.app.textViews["notes.body"].waitToAppear()
+        XCTAssertEqual(span.app.textViews["notes.body"].value as? String, "☐ Read paper\nSummary")
+    }
+
     func testNoteRowsHaveExpectedContextActions() {
         makeNotebook()
         createNote(title: "Paper ideas", text: "References")

@@ -14,7 +14,7 @@ xcodebuild test -project TimeManager.xcodeproj -scheme TimeManager \
   CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=YES
 ```
 
-448 unit tests in 24 suites, about two seconds (excluding build and launch).
+455 unit tests in 25 suites, about two seconds (excluding build and launch).
 
 ## Nothing touches your real data
 
@@ -74,10 +74,19 @@ persistence across a relaunch, and the settings and category surfaces. The Log c
 entries, relaunch persistence, session handoffs, drafts across navigation, the
 review keyboard shortcut, and the zero-tab state. Notebook cases cover writing
 and reopening notes, searching contents, linked notes, and separate-window reuse.
-Notebook and timeline gesture UI cases have been compiled but require stable
+The 1.10.3 notebook UI run was stopped at the user's request after failures
+in XCUITest's handling of Notification Center banners; end-to-end UI verification
+remains incomplete. Timeline gesture UI cases have been compiled but require stable
 signing to run. Timeline cases also cover double-click creation and opening,
 right-click creation, and Escape. Log cases verify that Start Session keeps the
 project it was opened from.
+
+Notebook interaction tests also send a mouse event to a checkbox glyph in a
+native window, check that adjacent text and blank space do not toggle it, and
+verify multi-paragraph checklists, Return to continue/exit/split, caret preservation,
+undo/redo, archived-editor protection, underline, strikethrough, removing links,
+and independent duplicate documents. The notebook UI suite includes checklist
+continuation, exiting, and persistence after relaunch.
 
 Notebook unit tests cover rich-text and checklist round trips, native formatting
 and undo/redo, text colours across reloads, shared drafts, autosave and failure recovery, search and pinning,
