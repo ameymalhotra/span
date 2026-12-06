@@ -12,6 +12,8 @@ struct StartSessionView: View {
     @State private var title = ""
     @State private var category = "Deep Work"
     @AppStorage("defaultSessionMinutes") private var minutes = 60
+    @State private var noise: FocusNoise = .white
+    @State private var noiseEnabled = true
 
     @Query(sort: \LogTab.sortIndex) private var logTabs: [LogTab]
     /// The tab the last session was started for, offered again by default.
@@ -23,7 +25,7 @@ struct StartSessionView: View {
 
     /// The tab to open with, when the sheet was opened from that tab in the Log.
     var preselectedLogTabID: UUID? = nil
-    let onStart: (String, String, Int, UUID?) -> Void
+    let onStart: (String, String, Int, UUID?, FocusNoise, Bool) -> Void
 
     private var logTab: LogTab? { LogBook.activeTab(id: logTabID, in: logTabs) }
     private var hasLogTabs: Bool { logTabs.contains { !$0.isArchived } }
@@ -106,6 +108,21 @@ struct StartSessionView: View {
                 Section("How long?") {
                     DurationPicker(minutes: $minutes)
                 }
+
+                Section("Background sound") {
+                    Toggle("Play background noise", isOn: $noiseEnabled)
+                        .accessibilityIdentifier("startSession.noiseEnabled")
+                    Picker("Sound", selection: $noise) {
+                        ForEach(FocusNoise.allCases) { noise in
+                            Text(noise.title).tag(noise)
+                        }
+                    }
+                    .disabled(!noiseEnabled)
+                    .accessibilityIdentifier("startSession.noise")
+                    Text("Volume follows your Mac's system volume.")
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(Theme.secondaryLabel)
+                }
             }
             .formStyle(.grouped)
 
@@ -119,7 +136,7 @@ struct StartSessionView: View {
                 Button("Start") {
                     let tabID = logTab?.id
                     onStart(trimmedTitle, category.trimmingCharacters(in: .whitespacesAndNewlines),
-                            minutes, tabID)
+                            minutes, tabID, noise, noiseEnabled)
                     dismiss()
                 }
                 .accessibilityIdentifier("startSession.start")

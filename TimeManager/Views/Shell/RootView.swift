@@ -103,9 +103,9 @@ struct RootView: View {
             .interactiveDismissDisabled()
         }
         .sheet(item: $sessionStartRequest) { request in
-            StartSessionView(preselectedLogTabID: request.tabID) { title, category, minutes, logTabID in
+            StartSessionView(preselectedLogTabID: request.tabID) { title, category, minutes, logTabID, noise, noiseEnabled in
                 model.startSession(title: title, category: category, minutes: minutes,
-                                   logTabID: logTabID)
+                                   logTabID: logTabID, noise: noise, noiseEnabled: noiseEnabled)
             }
         }
         // Bound to the model, so a session finished from the menu bar or the

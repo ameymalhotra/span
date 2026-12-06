@@ -69,6 +69,7 @@ struct MenuBarPanelView: View {
                         .tint(Theme.accent)
                         .foregroundStyle(Theme.onAccent)
                 }
+                FocusNoiseButton()
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("No session running")

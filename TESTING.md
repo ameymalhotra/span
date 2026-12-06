@@ -14,7 +14,7 @@ xcodebuild test -project TimeManager.xcodeproj -scheme TimeManager \
   CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=YES
 ```
 
-455 unit tests in 25 suites, about two seconds (excluding build and launch).
+462 unit tests in 26 suites, about three seconds (excluding build and launch).
 
 ## Nothing touches your real data
 
@@ -104,6 +104,14 @@ stale controls and reviews, paused reminders, break/resume transitions, and
 preserving the current timer when historical work is changed. The session UI
 suite includes deleting the running timeline session and starting new work;
 this case compiles but still requires stable signing to execute.
+
+Focus noise tests cover default playback, starting with pink noise disabled,
+live toggling, pause/resume, breaks, deletion, automatic completion, shutdown,
+retrying audio failures, and switching sounds while playing, muted, or paused.
+A deterministic sample test checks bounded output and pink noise's reduced
+high-frequency energy. An offline engine test verifies both sounds reach the
+output mixer with nonzero samples. Tests never emit audio; physical
+output, system volume changes, and device switching require a manual check.
 
 ## What is not tested
 

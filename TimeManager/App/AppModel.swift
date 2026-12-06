@@ -42,11 +42,52 @@ final class AppModel {
         didSet {
             activeSessionID = activeSession?.id
             activeSessionStoreID = activeSession?.persistentModelID
+            if activeSession == nil { focusNoisePlayer.stop() }
         }
     }
     @ObservationIgnored private var activeSessionID: UUID?
     @ObservationIgnored private var activeSessionStoreID: PersistentIdentifier?
     @ObservationIgnored private var storeObservation: TimerStoreObservation?
+
+    private(set) var focusNoise: FocusNoise = .white
+    private(set) var isFocusNoiseEnabled = true
+    private(set) var focusNoiseError: String?
+    @ObservationIgnored private let focusNoisePlayer: any FocusNoisePlaying
+
+    func toggleFocusNoise() {
+        reconcileTimerState()
+        guard activeSession != nil else { return }
+        isFocusNoiseEnabled.toggle()
+        syncFocusNoise()
+    }
+
+    func setFocusNoise(_ noise: FocusNoise) {
+        reconcileTimerState()
+        guard activeSession != nil else { return }
+        focusNoise = noise
+        syncFocusNoise()
+    }
+
+    private func syncFocusNoise() {
+        guard isFocusNoiseEnabled, activeSession?.status == .active, !isOnBreak else {
+            focusNoisePlayer.stop()
+            return
+        }
+        do {
+            try focusNoisePlayer.play(focusNoise)
+            focusNoiseError = nil
+        } catch {
+            focusNoisePlayer.stop()
+            isFocusNoiseEnabled = false
+            focusNoiseError = "Audio couldn't start. Check your sound output and try again."
+        }
+    }
+
+    private func prepareFocusNoise(_ noise: FocusNoise = .white, enabled: Bool = true) {
+        focusNoise = noise
+        isFocusNoiseEnabled = enabled
+        focusNoiseError = nil
+    }
 
     /// A block just created from the toolbar, waiting for the timeline to open
     /// its editor.
@@ -171,7 +212,9 @@ final class AppModel {
     /// are on screen, which is most of the time.
     private var fastConsumers = 0
 
-    init(container: ModelContainer, logPreferences: UserDefaults = .standard) {
+    init(container: ModelContainer, logPreferences: UserDefaults = .standard,
+         focusNoisePlayer: (any FocusNoisePlaying)? = nil) {
+        self.focusNoisePlayer = focusNoisePlayer ?? FocusNoisePlayer()
         self.logPreferences = logPreferences
         // Deliberately the container's main context, the same one `@Query`
         // reads from. A private context would need its changes merged back
@@ -215,6 +258,7 @@ final class AppModel {
     }
 
     func stop() {
+        focusNoisePlayer.stop()
         loop?.cancel()
         loop = nil
         tracker.stop()
@@ -294,10 +338,13 @@ final class AppModel {
     /// accumulating against the day's total. The menu bar, the HUD and the
     /// keyboard shortcut all reach this directly.
     @discardableResult
-    func startSession(title: String, category: String, minutes: Int, logTabID: UUID? = nil) -> WorkSession? {
+    func startSession(title: String, category: String, minutes: Int, logTabID: UUID? = nil,
+                      noise: FocusNoise = .white, noiseEnabled: Bool = true) -> WorkSession? {
         reconcileTimerState()
         if activeSession == nil { refreshActiveSession() }
         guard activeSession == nil else { return nil }
+
+        prepareFocusNoise(noise, enabled: noiseEnabled)
 
         // Starting work ends any break: the break's whole claim is that you
         // are not working, and it must not resume a session on its way out.
@@ -359,6 +406,7 @@ final class AppModel {
         guard stillStored(entry) else { return }
         if activeSession == nil { refreshActiveSession() }
         guard activeSession == nil else { return }
+        prepareFocusNoise()
         clearBreak(resumingWork: false)
         let title = entry.title.trimmingCharacters(in: .whitespaces)
         let session = WorkSession(
@@ -541,6 +589,7 @@ final class AppModel {
         guard stillStored(session), session.status == .completed, end > now else { return false }
         if activeSession == nil { refreshActiveSession() }
         guard activeSession == nil else { return false }
+        prepareFocusNoise()
 
         clearBreak(resumingWork: false)
 
@@ -785,6 +834,7 @@ final class AppModel {
     }
 
     private func refreshStats() {
+        defer { syncFocusNoise() }
         reconcileTimerState()
         let now = Date.now
         let calendar = Calendar.current

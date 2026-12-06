@@ -424,6 +424,9 @@ struct FocusPaneView: View {
             // Offered throughout, not only once the time has run out: the
             // moment you know you need another five minutes is usually the
             // moment before the clock reaches zero.
+            FocusNoiseButton()
+                .buttonStyle(.bordered)
+
             Button("Add 5 minutes") { model.extendSession(byMinutes: 5) }
                 .accessibilityIdentifier("focus.extend")
                 .buttonStyle(.link)

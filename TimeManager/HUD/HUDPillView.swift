@@ -124,6 +124,19 @@ struct HUDPillView: View {
             }
             Button("Add 5 Minutes") { model.extendSession(byMinutes: 5) }
                 .accessibilityIdentifier("hud.extend")
+            Button("\(model.isFocusNoiseEnabled ? "Turn Off" : "Turn On") \(model.focusNoise.title)") {
+                model.toggleFocusNoise()
+            }
+            .accessibilityIdentifier("hud.noiseToggle")
+            Picker("Background sound", selection: Binding(
+                get: { model.focusNoise },
+                set: { model.setFocusNoise($0) }
+            )) {
+                ForEach(FocusNoise.allCases) { noise in
+                    Text(noise.title).tag(noise)
+                }
+            }
+            .accessibilityIdentifier("hud.noise")
             Button("Finish Session") {
                 model.finishSession()
                 // The review sheet lives in the main window.
