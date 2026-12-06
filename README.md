@@ -76,6 +76,8 @@ notarization. Until then, this is the cost of installing it.
 
 ### ⏱ Focus sessions
 
+Choose white or pink background noise when starting a session, enabled by default. Switch sounds or toggle playback during a session from Focus, the menu bar, or the HUD. Noise pauses during pauses and breaks, stops when the session ends, and follows system volume.
+
 Name it, pick a category, pick a length — 30 minutes, an hour, 90 minutes, two
 hours, or anything you type.
 
@@ -250,7 +252,7 @@ compile-only check.
 </details>
 
 <details>
-<summary><b>Tests — 455 unit tests</b></summary>
+<summary><b>Tests — 462 unit tests</b></summary>
 
 <br>
 
