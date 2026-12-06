@@ -807,8 +807,8 @@ struct AppModelTests {
         }
     }
 
-    @Test("a session left paused is closed where it paused")
-    func anAbandonedPausedSessionIsClosed() throws {
+    @Test("a session left paused stays available to resume")
+    func aPausedSessionIsNeverAbandoned() throws {
         try withGrace(minutes: 30) {
             let now = Date.now
             let session = try #require(model.startSession(title: "Write", category: "Deep Work", minutes: 60))
@@ -817,11 +817,11 @@ struct AppModelTests {
             session.pausedAt = now.addingTimeInterval(-Clock.hours(2))
             session.segments.first?.endedAt = now.addingTimeInterval(-Clock.hours(2))
 
-            let finished = try #require(model.autoFinishIfAbandoned(at: now, idleFor: 0))
-            #expect(finished.status == .completed)
-            #expect(abs(finished.elapsed(at: now) - Clock.hours(1)) < 1)
-            // Until it is closed, no new session can be started.
-            #expect(model.startSession(title: "Next", category: "Admin", minutes: 30) != nil)
+            #expect(model.autoFinishIfAbandoned(at: now, idleFor: Clock.hours(9)) == nil)
+            #expect(session.status == .paused)
+            #expect(model.activeSession?.id == session.id)
+            #expect(abs(session.elapsed(at: now) - Clock.hours(1)) < 1)
+            #expect(model.pendingReflection == nil)
         }
     }
 
@@ -901,6 +901,38 @@ struct AppModelTests {
     }
 
     // MARK: - Running out of time
+
+    @Test("a pause past the original deadline preserves the remaining twenty minutes")
+    func longPausePreservesRemainingTime() throws {
+        try withGrace(minutes: 30) {
+            let now = Date.now
+            let session = try #require(model.startSession(title: "Write", category: "Work", minutes: 40))
+            let paused = now.addingTimeInterval(-3 * 3600)
+            backdate(session, to: paused.addingTimeInterval(-20 * 60))
+            session.pause(at: paused)
+            model.finishAtPlannedEndIfDue(at: now)
+            #expect(model.autoFinishIfAbandoned(at: now, idleFor: 3 * 3600) == nil)
+            #expect(session.remaining(at: now) == 20 * 60)
+            model.resumeSession()
+            #expect(abs(session.remaining() - 20 * 60) < 1)
+            let end = try #require(session.plannedEnd())
+            model.finishAtPlannedEndIfDue(at: end)
+            #expect(session.status == .completed)
+            #expect(abs(session.elapsed() - 40 * 60) < 0.001)
+            #expect(abs(TimelineBlock.blocks(for: session).reduce(0) { $0 + $1.duration } - 40 * 60) < 0.001)
+        }
+    }
+
+    @Test("resuming does not treat the preceding pause as idle work")
+    func resumedRunIgnoresPreviousIdleTime() throws {
+        try withGrace(minutes: 30) {
+            let session = try #require(model.startSession(title: "Write", category: "Work", minutes: 40))
+            model.pauseSession()
+            model.resumeSession()
+            #expect(model.autoFinishIfAbandoned(at: .now, idleFor: 3 * 3600) == nil)
+            #expect(session.status == .active)
+        }
+    }
 
     @Test("a session that runs its planned time finishes itself, on the minute")
     func aSessionEndsWhenItsTimeIsUp() throws {

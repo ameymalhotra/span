@@ -82,14 +82,14 @@ struct TimelineBlockTests {
         #expect(blocks[0].end == Clock.at(hour: 10))
     }
 
-    @Test("a paused session's open segment stops at now, not at its planned end")
+    @Test("a paused session's open segment stops at the pause")
     func openSegmentWhilePaused() {
         let session = Fixture.session(
             in: context, plannedMinutes: 60, startedAt: Clock.at(hour: 9),
             pausedAt: Clock.at(hour: 9.5), status: .paused,
             segments: [(Clock.at(hour: 9), nil)])
         let blocks = TimelineBlock.blocks(for: session, now: Clock.at(hour: 9.75))
-        #expect(blocks[0].end == Clock.at(hour: 9.75))
+        #expect(blocks[0].end == Clock.at(hour: 9.5))
     }
 
     @Test("a short pause reads as one block, not two identical cards")
@@ -102,6 +102,21 @@ struct TimelineBlockTests {
         #expect(blocks.count == 1)
         #expect(blocks[0].start == Clock.at(hour: 9))
         #expect(blocks[0].end == Clock.at(hour: 11))
+        #expect(abs(blocks[0].duration - session.elapsed()) < 0.001)
+    }
+
+    @Test("a forty-minute block with a three-minute pause displays forty minutes")
+    func shortPauseDoesNotInflateDuration() {
+        let start = Clock.at(hour: 9)
+        let session = Fixture.session(in: context, plannedMinutes: 40, startedAt: start,
+            endedAt: start.addingTimeInterval(43 * 60), status: .completed,
+            segments: [(start, start.addingTimeInterval(20 * 60)),
+                       (start.addingTimeInterval(23 * 60), start.addingTimeInterval(43 * 60))])
+        let blocks = TimelineBlock.blocks(for: session)
+        #expect(blocks.count == 1)
+        #expect(blocks[0].duration == 40 * 60)
+        #expect(blocks[0].end.timeIntervalSince(blocks[0].start) == 43 * 60)
+        #expect(session.elapsed() == 40 * 60)
     }
 
     @Test("a long pause draws as a real gap")

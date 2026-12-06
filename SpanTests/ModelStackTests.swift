@@ -128,8 +128,8 @@ struct ModelStackTests {
         #expect(session.endedAt == lastSeen)
     }
 
-    @Test("a paused session is closed at the moment it was paused")
-    func pausedSessionClosesAtPause() throws {
+    @Test("a paused session survives recovery without spending its remaining time")
+    func pausedSessionSurvivesRecovery() throws {
         let now = Clock.at(hour: 9)
         let pausedAt = now.addingTimeInterval(-Clock.hours(3))
         let session = Fixture.session(
@@ -139,8 +139,9 @@ struct ModelStackTests {
 
         ModelStack.recoverStaleSessions(in: context, now: now)
 
-        #expect(session.status == .completed)
-        #expect(session.endedAt == pausedAt)
+        #expect(session.status == .paused)
+        #expect(session.endedAt == nil)
+        #expect(session.pausedAt == pausedAt)
     }
 
     @Test("a completed session is never touched")
@@ -186,7 +187,7 @@ struct ModelStackTests {
         #expect(session.segments.count == 1)
         #expect(session.segments[0].startedAt == Clock.at(hour: 9))
         #expect(session.segments[0].endedAt == Clock.at(hour: 10))
-        #expect(session.status == .completed)
+        #expect(session.status == .paused)
     }
 
     @Test("a segment-less running session is closed at its start and records no time")

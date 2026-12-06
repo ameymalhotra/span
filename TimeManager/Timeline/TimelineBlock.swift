@@ -37,7 +37,10 @@ struct TimelineBlock: Identifiable, Hashable {
     /// Focus rating 1...5 for reflected sessions, else nil.
     let focusRating: Int?
 
-    var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }
+    /// A merged session card can span a pause without counting it as work.
+    var workedDuration: TimeInterval? = nil
+
+    var duration: TimeInterval { max(0, workedDuration ?? end.timeIntervalSince(start)) }
 
     /// The same block over a different stretch of the day, for showing where a
     /// drag has got to without writing anything down.
@@ -70,8 +73,9 @@ extension TimelineBlock {
                 subtitle: category,
                 category: category,
                 start: session.startedAt,
-                end: session.endedAt ?? now,
-                focusRating: session.focusRating
+                end: session.endedAt ?? session.pausedAt ?? now,
+                focusRating: session.focusRating,
+                workedDuration: session.elapsed(at: now)
             )]
         }
         // Segments closer together than this are one block. Drawing a card per
@@ -83,15 +87,17 @@ extension TimelineBlock {
         // the timeline and its end can be dragged.
         let openEnd = session.status == .active
             ? now.addingTimeInterval(session.remaining(at: now))
-            : now
-        var runs: [(start: Date, end: Date)] = []
+            : session.endedAt ?? session.pausedAt ?? now
+        var runs: [(start: Date, end: Date, worked: TimeInterval)] = []
         for segment in session.segments.sorted(by: { $0.startedAt < $1.startedAt }) {
             let end = segment.endedAt ?? openEnd
+            let worked = max(0, end.timeIntervalSince(segment.startedAt))
             if var last = runs.last, segment.startedAt.timeIntervalSince(last.end) <= mergeGap {
                 last.end = max(last.end, end)
+                last.worked += worked
                 runs[runs.count - 1] = last
             } else {
-                runs.append((segment.startedAt, end))
+                runs.append((segment.startedAt, end, worked))
             }
         }
         return runs.enumerated().map { index, run in
@@ -103,7 +109,8 @@ extension TimelineBlock {
                 category: category,
                 start: run.start,
                 end: run.end,
-                focusRating: session.focusRating
+                focusRating: session.focusRating,
+                workedDuration: run.worked
             )
         }
     }

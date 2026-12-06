@@ -203,6 +203,10 @@ enum ModelStack {
                 session.segments.append(segment)
             }
 
+            // Pausing is intentional and accrues no work while the app is away.
+            // Preserve its remaining time even across a relaunch the next day.
+            guard session.status != .paused else { continue }
+
             let lastKnownGood = session.pausedAt
                 ?? session.segments.compactMap(\.endedAt).max()
                 ?? session.startedAt

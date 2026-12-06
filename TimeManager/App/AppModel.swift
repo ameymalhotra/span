@@ -543,17 +543,14 @@ final class AppModel {
     @discardableResult
     func autoFinishIfAbandoned(at now: Date = .now, idleFor idle: TimeInterval) -> WorkSession? {
         reconcileTimerState()
-        guard let session = activeSession, let grace = abandonmentGrace else { return nil }
+        guard let session = activeSession, session.status == .active,
+              let grace = abandonmentGrace else { return nil }
 
-        // A paused session is not over-counting — its clock stopped when it was
-        // paused — but until it is closed no new session can be started, so one
-        // left paused overnight goes the same way, ending where it paused.
-        let lastKnownGood: Date = switch session.status {
-        case .paused: session.pausedAt ?? session.startedAt
-        default: now.addingTimeInterval(-max(0, idle))
-        }
-
-        let end = max(session.startedAt, min(lastKnownGood, now))
+        // An explicit pause stays paused until Resume or Finish. Once resumed,
+        // idle time from before that run must not finish the session either.
+        let lastKnownGood = now.addingTimeInterval(-max(0, idle))
+        let runStart = session.openSegment?.startedAt ?? session.startedAt
+        let end = max(runStart, min(lastKnownGood, now))
         guard now.timeIntervalSince(end) >= grace else { return nil }
         return finishSession(at: end, ending: .abandoned)
     }

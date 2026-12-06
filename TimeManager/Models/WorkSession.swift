@@ -173,20 +173,20 @@ final class WorkSession {
         openSegment?.endedAt = date
     }
 
-    func pause() {
+    func pause(at date: Date = .now) {
         guard status == .active else { return }
-        pausedAt = .now
-        closeSegment()
+        pausedAt = date
+        closeSegment(at: date)
         statusRaw = SessionStatus.paused.rawValue
     }
 
-    func resume() {
+    func resume(at date: Date = .now) {
         guard status == .paused else { return }
         if let pausedAt {
-            totalPausedSeconds += Date.now.timeIntervalSince(pausedAt)
+            totalPausedSeconds += max(0, date.timeIntervalSince(pausedAt))
             self.pausedAt = nil
         }
-        beginSegment()
+        beginSegment(at: date)
         statusRaw = SessionStatus.active.rawValue
     }
 

@@ -81,7 +81,7 @@ Choose white or pink background noise when starting a session, enabled by defaul
 Name it, pick a category, pick a length — 30 minutes, an hour, 90 minutes, two
 hours, or anything you type.
 
-Pausing stops the clock, and that matters: a 60-minute session paused for 15
+Pausing preserves the remaining time until you resume, even after a long pause or an app restart. Pausing stops the clock, and that matters: a 60-minute session paused for 15
 counts as **45 minutes of focus**, not 60. Those stretches are what the timeline
 draws, which is why a session you broke off appears as two blocks with a gap.
 
@@ -252,7 +252,7 @@ compile-only check.
 </details>
 
 <details>
-<summary><b>Tests — 462 unit tests</b></summary>
+<summary><b>Tests — 465 unit tests</b></summary>
 
 <br>
 

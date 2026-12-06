@@ -14,7 +14,7 @@ xcodebuild test -project TimeManager.xcodeproj -scheme TimeManager \
   CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=YES
 ```
 
-462 unit tests in 26 suites, about three seconds (excluding build and launch).
+465 unit tests in 26 suites, about three seconds (excluding build and launch).
 
 ## Nothing touches your real data
 
@@ -104,6 +104,11 @@ stale controls and reviews, paused reminders, break/resume transitions, and
 preserving the current timer when historical work is changed. The session UI
 suite includes deleting the running timeline session and starting new work;
 this case compiles but still requires stable signing to execute.
+
+Pause regression tests verify that a 40-minute session with a 3-minute pause
+displays 40 minutes of work, that long pauses preserve the remaining countdown,
+that resumed sessions ignore idle time from the pause, and that launch recovery
+preserves explicitly paused sessions.
 
 Focus noise tests cover default playback, starting with pink noise disabled,
 live toggling, pause/resume, breaks, deletion, automatic completion, shutdown,
